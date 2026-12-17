@@ -1,0 +1,47 @@
+defaults:
+  - sigreg
+
+meta:
+  device: cuda
+  seed: 42
+  load_model: false
+  load_checkpoint: latest.pth.tar
+
+data:
+  name: seismic
+  root: ./data/dataset_5k
+  img_size: 128        # 128x128 cabe folgado na RTX 3050; suba para 224 se sobrar VRAM
+  batch_size: 32       # evite 256 na RTX 3050; teste 32 e suba para 64 se possível
+  num_workers: 0       # 0 ou 2 no Windows para evitar erro de spawn/memória
+  num_classes: 4       # 0: dead_trace, 1: ground_roll, 2: noisy, 3: multiples
+
+model:
+  type: resnet   # bem mais leve que ViT para 6 GB de VRAM
+  proj_hidden_dim: 2048
+  proj_output_dim: 2048
+  use_projector: true
+
+training:
+  use_amp: true
+  dtype: float16
+
+optim:
+  epochs: 60
+  lr: 1.0e-3
+  use_amp: true        # ativa precisão mista (FP16) na RTX 3050
+  warmup_epochs: 6
+  min_lr: 1.0e-5
+  warmup_start_lr: 3.0e-5
+  weight_decay: 1.0e-4
+
+loss:
+  type: vicreg
+  std_coeff: 25.0
+  cov_coeff: 1.0
+
+logging:
+  log_every: 1
+  save_every: 10
+  log_wandb: false
+  tqdm_silent: false
+  ckpt_dir: ./checkpoints/seismic_jepa

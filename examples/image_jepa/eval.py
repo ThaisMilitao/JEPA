@@ -30,6 +30,8 @@ def evaluate_linear_probe(model, linear_probe, val_loader, device, use_amp=True)
 
     with torch.no_grad():
         for data, target in val_loader:
+            if isinstance(data, (list, tuple)):
+                data = data[0]
             data = data.to(device, non_blocking=True)
             target = target.to(device, non_blocking=True)
 

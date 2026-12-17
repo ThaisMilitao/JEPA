@@ -48,13 +48,13 @@ from eb_jepa.training_utils import (
     setup_seed,
     setup_wandb,
 )
-from examples.image_jepa.dataset import (
-    ImageDataset,
-    get_train_transforms,
-    get_val_transforms,
-)
+# from examples.image_jepa.dataset import (
+#     ImageDataset,
+#     get_train_transforms,
+#     get_val_transforms,
+# )
 from examples.image_jepa.eval import LinearProbe, evaluate_linear_probe
-
+from examples.image_jepa.seismic_dataset import build_seismic_loaders
 logger = get_logger(__name__)
 
 
@@ -387,48 +387,69 @@ def run(
         enabled=cfg.logging.log_wandb,
         sweep_id=cfg.logging.get("wandb_sweep_id"),
     )
+    if cfg.data.get("name") == "seismic":
+        data_root = (
+            cfg.data.get("root")
+            or os.environ.get("EBJEPA_DSETS")
+            or "./data/dataset_5k"
+        )
+        img_size = cfg.data.get("img_size", 128)
+        logger.info(f"Loading seismic dataset from: {data_root} (img_size={img_size})")
+        train_loader, val_loader = build_seismic_loaders(
+            data_root=data_root,
+            img_size=img_size,
+            batch_size=cfg.data.batch_size,
+            num_workers=cfg.data.num_workers,
+        )
+        log_data_info(
+            "Seismic-5K",
+            len(train_loader),
+            cfg.data.batch_size,
+            train_samples=len(train_loader.dataset),
+            val_samples=len(val_loader.dataset),
+        )
+    # else:
+    #     logger.info("Loading CIFAR-10 dataset...")
+    #     transform = get_train_transforms()
 
-    logger.info("Loading CIFAR-10 dataset...")
-    transform = get_train_transforms()
+    #     # Use EBJEPA_DSETS environment variable if set, otherwise fall back to config
+    #     data_dir = os.environ.get("EBJEPA_DSETS")
+    #     logger.info(f"Using data directory: {data_dir}")
 
-    # Use EBJEPA_DSETS environment variable if set, otherwise fall back to config
-    data_dir = os.environ.get("EBJEPA_DSETS")
-    logger.info(f"Using data directory: {data_dir}")
+    #     base_train_dataset = CIFAR10(
+    #         root=data_dir, train=True, download=True, transform=None
+    #     )
 
-    base_train_dataset = CIFAR10(
-        root=data_dir, train=True, download=True, transform=None
-    )
+    #     train_dataset = ImageDataset(base_train_dataset, transform, num_crops=2)
 
-    train_dataset = ImageDataset(base_train_dataset, transform, num_crops=2)
+    #     val_dataset = CIFAR10(
+    #         root=data_dir, train=False, download=True, transform=get_val_transforms()
+    #     )
 
-    val_dataset = CIFAR10(
-        root=data_dir, train=False, download=True, transform=get_val_transforms()
-    )
+    #     train_loader = DataLoader(
+    #         train_dataset,
+    #         batch_size=cfg.data.batch_size,
+    #         shuffle=True,
+    #         num_workers=cfg.data.num_workers,
+    #         pin_memory=True,
+    #         drop_last=True,  # Avoid small batches that cause BatchNorm issues
+    #     )
 
-    train_loader = DataLoader(
-        train_dataset,
-        batch_size=cfg.data.batch_size,
-        shuffle=True,
-        num_workers=cfg.data.num_workers,
-        pin_memory=True,
-        drop_last=True,  # Avoid small batches that cause BatchNorm issues
-    )
+    #     val_loader = DataLoader(
+    #         val_dataset,
+    #         batch_size=cfg.data.batch_size,
+    #         shuffle=False,
+    #         num_workers=cfg.data.num_workers,
+    #         pin_memory=True,
+    #     )
 
-    val_loader = DataLoader(
-        val_dataset,
-        batch_size=cfg.data.batch_size,
-        shuffle=False,
-        num_workers=cfg.data.num_workers,
-        pin_memory=True,
-    )
-
-    log_data_info(
-        "CIFAR-10",
-        len(train_loader),
-        cfg.data.batch_size,
-        train_samples=len(train_dataset),
-        val_samples=len(val_dataset),
-    )
+    #     log_data_info(
+    #         "CIFAR-10",
+    #         len(train_loader),
+    #         cfg.data.batch_size,
+    #         train_samples=len(train_dataset),
+    #         val_samples=len(val_dataset),
+    #     )
 
     # Initialize model
     logger.info("Initializing model...")
@@ -485,8 +506,10 @@ def run(
     log_config(cfg)
 
     # Initialize linear probe
-    linear_probe = LinearProbe(feature_dim=features_dim, num_classes=10).to(device)
-
+    default_num_classes = 4 if cfg.data.get("name") == "seismic" else 10
+    num_classes = cfg.data.get("num_classes", default_num_classes)
+    # linear_probe = LinearProbe(feature_dim=features_dim, num_classes=10).to(device)
+    linear_probe = LinearProbe(feature_dim=features_dim, num_classes=num_classes).to(device)
     # Mixed precision setup
     dtype_map = {"bfloat16": torch.bfloat16, "float16": torch.float16}
     use_amp = cfg.training.get("use_amp", True)

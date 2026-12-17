@@ -229,3 +229,10 @@ eb_jepa_ICLR/
 arxiv/
 arxiv_tmp/
 CLAUDE.md
+
+
+checkpoints/
+data/
+*.pth.tar
+*.pth
+*.pt
